@@ -8,6 +8,7 @@ import { matches } from "../db/schema.js";
 import { db } from "../db/db.js";
 import { getMatchStatus } from "../utils/match-status.js";
 import { asc, desc } from "drizzle-orm";
+import { parse } from "dotenv";
 
 export const matchRouter = Router();
 
@@ -17,7 +18,7 @@ matchRouter.get("/", async (req, res) => {
   if (!parsed.success) {
     return res.status(400).json({
       error: "invalid query",
-      details: JSON.stringify(parsed.error),
+      details: parsed.error.issues,
     });
   }
 
@@ -39,15 +40,16 @@ matchRouter.get("/", async (req, res) => {
 
 matchRouter.post("/", async (req, res) => {
   const parsed = createMatchSchema.safeParse(req.body);
-  const {
-    data: { startTime, endTime, homeScore, awayScore },
-  } = parsed;
+
   if (!parsed.success) {
     return res.status(400).json({
       error: "invalid payload",
-      details: JSON.stringify(parsed.error),
+      details: parsed.error.issues,
     });
   }
+  const {
+    data: { startTime, endTime, homeScore, awayScore },
+  } = parsed;
   try {
     const [event] = await db
       .insert(matches)
