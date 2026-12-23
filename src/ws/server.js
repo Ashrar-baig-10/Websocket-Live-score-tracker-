@@ -10,7 +10,7 @@ function sendJson(socket, payload) {
 function broadcast(wss, payload) {
   for (const client of wss.clients) {
     // console.log("entered");
-    if (client.readyState !== WebSocket.OPEN) return;
+    if (client.readyState !== WebSocket.OPEN) continue;
 
     client.send(JSON.stringify(payload));
   }
@@ -25,9 +25,26 @@ export function attachWebSocketServer(server) {
   });
 
   wss.on("connection", (socket) => {
+    socket.isAlive = true;
+    // reply evytime client pings
+    socket.on("pong", () => {
+      socket.isAlive = true;
+    });
     sendJson(socket, { type: "welcome" });
     socket.on("error", console.error);
   });
+  // inteval to send ping from each client, if client not active terminate connection
+  const interval = setInterval(() => {
+    wss.clients.forEach((ws) => {
+      if (ws.isAlive === false) return ws.terminate();
+      // setting it to false
+      ws.isAlive = false;
+      // when pinged replies with pong
+      ws.ping();
+    });
+  }, 30000);
+
+  wss.on("close", () => clearInterval(interval));
 
   function broadcastMatchCreated(match) {
     broadcast(wss, { type: "match_created", data: match });
