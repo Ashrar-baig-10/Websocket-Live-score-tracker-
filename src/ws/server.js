@@ -1,5 +1,7 @@
 // helper function to send json object to specific client without repetetive stringify calls and ensure socket is open before sending
 import { WebSocket, WebSocketServer } from "ws";
+import { wsArcjet } from "../routes/arcjet.js";
+import { codec } from "zod";
 function sendJson(socket, payload) {
   if (socket.readyState !== WebSocket.OPEN) return;
 
@@ -24,7 +26,22 @@ export function attachWebSocketServer(server) {
     maxPayload: 1024 * 1024,
   });
 
-  wss.on("connection", (socket) => {
+  wss.on("connection", async (socket, req) => {
+    if (wsArcjet) {
+      try {
+        const decision = await wsArcjet.protect(req);
+        if (decision.isDenied()) {
+          const code = decision.reason.isRateLimit() ? 1013 : 1008;
+          const reason = decision.reason.isRateLimit()
+            ? "rate limit exceeded"
+            : "access denied";
+          socket.close(code, reason);
+        }
+      } catch (error) {
+        console.error("ws connection error", error);
+        socket.close(1011, "server security error");
+      }
+    }
     socket.isAlive = true;
     // reply evytime client pings
     socket.on("pong", () => {
